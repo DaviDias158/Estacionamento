@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <title>Validador de Placa + Estacionamento</title>
+  <style>
+    #resultado {
+      margin-top: 10px;
+      font-weight: bold;
+    }
+    #matriz {
+      margin-top: 30px;
+      display: grid;
+      grid-template-columns: repeat(5, 100px);
+      grid-gap: 10px;
+    }
+    .slot {
+      width: 100px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: lightgreen;
+      border: 1px solid #333;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+    .ocupado {
+      background-color: tomato;
+      color: white;
+    }
+    #historico {
+      margin-top: 30px;
+      font-family: monospace;
+      white-space: pre-line;
+      background-color: #f7f7f7;
+      padding: 10px;
+      border: 1px solid #ccc;
+      max-width: 520px;
+    }
+    #regras-pagamento {
+      font-size: 0.9rem;
+      color: #555;
+      margin-top: -10px;
+      margin-bottom: 20px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Estacionamento - Amapá, Pará e Roraima</h1>
+  <p id="regras-pagamento">
+    Tolerância de 15 minutos. Após isso, é cobrado R$ 6,00 até 3 horas e R$ 2,00 a mais para cada hora subsequente ou fração.
+  </p>
+
+  <input type="text" id="placa" placeholder="Digite a placa (ex: ABC1D23)" />
+  <br /><br />
+  <label for="entrada">Hora de entrada:</label>
+  <input type="time" id="entrada" />
+  <label for="saida">Hora de saída:</label>
+  <input type="time" id="saida" />
+  <br /><br />
+  <button onclick="validarPlaca()">Validar</button>
+
+  <p id="resultado"></p>
+  <p id="ticket"></p>
+
+  <div id="matriz"></div>
+
+  <h2>Histórico de Entradas</h2>
+  <div id="historico"></div>
+
+  <script>
+    const trincas = {
+      amapá: ["NEI","NEJ","NEK","NEL","NEM","NEN","NEO","NEP","NEQ","NER","NES","NET","NEU","NEV","NEW","NEX","NEY","NEZ","NFA","NFB","QLN","QLO","QLP","QLQ","QLR","QLS","QLT","SAK","SAL","SAM"],
+      pará: ["JTA","JTB","JTC","JTD","JTE","JTF","JTG","JTH","JTI","JTJ","JTK","JTL","JTM","JTN","JTO","JTP","JTQ","JTR","JTS","JTT","JTU","JTV","JTW","JTX","JTY","JTZ","JUA","JUB","JUC","JUD","JUE","JUF","JUG","JUH","JUI","JUJ","JUK","JUL","JUM","JUN","JUO","JUP","JUQ","JUR","JUS","JUT","JUU","JUV","JUW","JUX","JUY","JUZ","JVA","JVB","JVC","JVD","JVE","JVF","JVG","JVH","JVI","JVJ","JVK","JVL","JVM","JVN","JVO","JVP","JVQ","JVR","JVS","JVT","JVU","JVV","JVW","JVX","JVY","JVZ","JWA","JWB","JWC","JWD","JWE","NTC","OBT","OBU","OBV","OBW","OBX","OBY","OBZ","OCA","OFI","OFJ","OFK","OFL","OFM","OFN","OFO","OFP","OFQ","OFR","OFS","OFT","OFU","OFV","OFW","OSW","OSX","OSY","OSZ","OTA","OTB","OTC","OTD","OTE","OTF","OTG","OTH","OTI","OTJ","OTK","OTL","OTM","OTN","OTO","OTP","OTQ","OTR","OTS","OTT","OTU","OTV","OTW","OTX","OTY","OTZ","QDA","QDB","QDC","QDD","QDE","QDF","QDG","QDH","QDI","QDJ","QDK","QDL","QDM","QDN","QDO","QDP","QDQ","QDR","QDS","QDT","QDU","QDV","QDW","QDX","QDY","QDZ","QEA","QEB","QEC","QED","QEE","QEF","QEG","QEH","QEI","QEJ","QEK","QEL","QEM","QEN","QEO","QEP","QEQ","QER","QES","QET","QEU","QEV","QEW","QEX","QEY","QEZ","QVA","QVB","QVC","QVD","QVE","QVF","QVG","QVH","QVI","QVJ","QVK","QVL","QVM","QVN","QVO","QVP","QVQ","QVR","QVS","QVT","QVU","QVV","QVW","QVX","QVY","QVZ","RWK","RWL","RWM","RWN","RWO","RWP","RWQ","RWR","RWS","RWT","RWU","RWV","RWW","RWX","RWY","RWZ","RXA","RXB","RXC","RXD"],
+      roraima: ["NAH","NAI","NAJ","NAK","NAL","NAM","NAN","NAO","NAP","NAQ","NAR","NAS","NAT","NAU","NAV","NAW","NAX","NAY","NAZ","NBA","NUH","NUI","NUJ","NUK","NUL","RZA","RZB","RZC","RZD"]
+    };
+
+    const matriz = [];
+    const linhas = 6;
+    const colunas = 5;
+
+    // Histórico armazenará objetos dos carros alocados
+    const historicoEntradas = [];
+
+    function criarMatriz() {
+      const container = document.getElementById('matriz');
+      for (let i = 0; i < linhas; i++) {
+        matriz[i] = [];
+        for (let j = 0; j < colunas; j++) {
+          const slot = document.createElement('div');
+          slot.className = 'slot';
+          slot.dataset.linha = i;
+          slot.dataset.coluna = j;
+          slot.textContent = `[${i},${j}]`;
+          slot.addEventListener('click', () => liberarSlot(i, j));
+          container.appendChild(slot);
+          matriz[i][j] = null;
+        }
+      }
+    }
+
+    function liberarSlot(i, j) {
+      const index = i * colunas + j;
+      const slot = document.querySelectorAll('.slot')[index];
+      if (matriz[i][j] !== null) {
+        matriz[i][j] = null;
+        slot.classList.remove('ocupado');
+        slot.textContent = `[${i},${j}]`;
+      }
+    }
+
+    function alocarCarro(placa, estado, linha, coluna) {
+      matriz[linha][coluna] = placa;
+      const index = linha * colunas + coluna;
+      const slot = document.querySelectorAll('.slot')[index];
+      slot.classList.add('ocupado');
+      slot.textContent = placa;
+    }
+
+    // Encontra e aloca o carro no primeiro espaço disponível, retornando a posição
+    function tentarAlocarCarro(placa) {
+      for (let i = 0; i < linhas; i++) {
+        for (let j = 0; j < colunas; j++) {
+          if (matriz[i][j] === null) {
+            alocarCarro(placa, null, i, j);
+            return [i, j];
+          }
+        }
+      }
+      alert("🚫 Estacionamento cheio!");
+      return null;
+    }
+
+    function atualizarHistorico() {
+      const historicoDiv = document.getElementById('historico');
+      historicoDiv.innerHTML = "";
+
+      // Monta as linhas do histórico
+      historicoEntradas.forEach((item) => {
+        const linhaTexto = `🚗 ${item.placa} | 🗺️ ${item.estado} | 🔢[${item.linha},${item.coluna}] | ⏱️ Tempo de permanência: ${item.tempoTotal} minutos | 🕒 Entrada: ${item.entrada} | 🕓 Saída: ${item.saida} | 💰 Valor: R$ ${item.valor.toFixed(2)}`;
+        const p = document.createElement('p');
+        p.textContent = linhaTexto;
+        historicoDiv.appendChild(p);
+      });
+    }
+
+    function validarPlaca() {
+      const placa = document.getElementById('placa').value.toUpperCase().trim();
+      const resultado = document.getElementById('resultado');
+      const ticket = document.getElementById('ticket');
+      const regexMercosul = /^[A-Z]{3}[0-9][A-Z][0-9]{2}$/;
+      ticket.textContent = "";
+
+      if (!regexMercosul.test(placa)) {
+        resultado.textContent = "❌ Placa inválida! Formato esperado: ABC1D23";
+        resultado.style.color = "red";
+        return;
+      }
+      
+      for (let i = 0; i < linhas; i++) {
+      for (let j = 0; j < colunas; j++) {
+      if (matriz[i][j] === placa) {
+      resultado.textContent = "🚫 Esta placa já está estacionada!";
+      resultado.style.color = "red";
+      return;
+      }
+      }
+      }
+
+      const trinca = placa.substring(0, 3);
+      let estado = null;
+
+      if (trincas.amapá.includes(trinca)) estado = "Amapá";
+      else if (trincas.pará.includes(trinca)) estado = "Pará";
+      else if (trincas.roraima.includes(trinca)) estado = "Roraima";
+
+      if (estado) {
+        resultado.textContent = `✅ Placa válida! Estado de origem: ${estado}.`;
+        resultado.style.color = "green";
+
+        const entrada = document.getElementById('entrada').value;
+        const saida = document.getElementById('saida').value;
+
+        if (!entrada || !saida) {
+          ticket.textContent = "⏳ Informe a hora de entrada e saída.";
+          return;
+        }
+
+        const [h1, m1] = entrada.split(":").map(Number);
+        const [h2, m2] = saida.split(":").map(Number);
+
+        const entradaMin = h1 * 60 + m1;
+        const saidaMin = h2 * 60 + m2;
+
+        if (saidaMin <= entradaMin) {
+          ticket.textContent = "⚠️ Hora de saída deve ser depois da entrada.";
+          return;
+        }
+
+        const tempoTotal = saidaMin - entradaMin;
+        let valor = 0;
+
+        if (tempoTotal <= 15) {
+          valor = 0;
+        } else if (tempoTotal <= 180) {
+          valor = 6;
+        } else {
+          const extra = Math.ceil((tempoTotal - 180) / 60);
+          valor = 6 + (2 * extra);
+        }
+
+        // Tenta alocar o carro no estacionamento
+        const pos = tentarAlocarCarro(placa);
+
+        if (pos) {
+          // Mostra ticket resumido
+          ticket.textContent = `⏱️ Tempo de permanência: ${tempoTotal} minutos.\n💰 Valor: R$ ${valor.toFixed(2)}`;
+
+          // Salva no histórico
+          historicoEntradas.push({
+            placa: placa,
+            estado: estado,
+            linha: pos[0],
+            coluna: pos[1],
+            tempoTotal: tempoTotal,
+            entrada: entrada,
+            saida: saida,
+            valor: valor
+          });
+
+          atualizarHistorico();
+        }
+
+      } else {
+        resultado.textContent = "ℹ️ Placa válida, mas não pertence a AP, PA ou RR.";
+        resultado.style.color = "orange";
+      }
+    }
+
+    criarMatriz(); // chama ao carregar
+  </script>
+</body>
+</html>
